@@ -46,6 +46,10 @@ COPY --from=builder /app/.venv /app/.venv
 
 COPY --chown=app:app app /app/app
 
+COPY --chown=app:app migrations /app/migrations
+
+COPY --chown=app:app alembic.ini /app/alembic.ini
+
 RUN mkdir -p /app/media /app/runtime \
     && chown -R app:app /app/media /app/runtime
 
@@ -53,4 +57,4 @@ USER app
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers \"${WEB_WORKERS:-1}\""]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers \"${WEB_WORKERS:-1}\" --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]

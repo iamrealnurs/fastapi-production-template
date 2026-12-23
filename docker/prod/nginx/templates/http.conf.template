@@ -1,0 +1,21 @@
+server {
+    listen 80 default_server;
+
+    server_name ${DOMAIN};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+
+        default_type text/plain;
+
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Retry-After 30 always;
+
+        default_type text/plain;
+
+        return 503 "HTTPS initialization in progress.\n";
+    }
+}

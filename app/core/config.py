@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import quote
@@ -149,6 +150,31 @@ class Settings(BaseSettings):
         if self.debug:
             raise ValueError("DEBUG must be disabled in production.")
 
+        self.domain = self.domain.strip().lower()
+
+        domain_pattern = (
+            r"(?=.{1,253}$)"
+            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
+            r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?"
+        )
+
+        if not re.fullmatch(domain_pattern, self.domain):
+            raise ValueError("DOMAIN must be a valid public DNS hostname.")
+
+        if self.domain == "example.com" or self.domain.endswith(".example.com"):
+            raise ValueError("Replace the example DOMAIN before production deployment.")
+
+        self.allowed_hosts = list(
+            dict.fromkeys(
+                [
+                    *self.allowed_hosts,
+                    self.domain,
+                    "localhost",
+                    "127.0.0.1",
+                ]
+            )
+        )
+
         if len(self.secret_key.get_secret_value()) < 64:
             raise ValueError(
                 "Production SECRET_KEY must contain " "at least 64 characters."
@@ -176,4 +202,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # type: ignore[call-arg]

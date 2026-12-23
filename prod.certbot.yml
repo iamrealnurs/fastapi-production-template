@@ -1,0 +1,118 @@
+services:
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/prod/nginx/Dockerfile
+
+    restart: unless-stopped
+
+    init: true
+
+    ports:
+      - "80:80"
+      - "443:443"
+
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+
+      API_PREFIX: ${API_PREFIX:-/api/v1}
+
+      NGINX_CLIENT_MAX_BODY_SIZE: ${NGINX_CLIENT_MAX_BODY_SIZE:-50m}
+
+      NGINX_PROXY_CONNECT_TIMEOUT: ${NGINX_PROXY_CONNECT_TIMEOUT:-5s}
+
+      NGINX_PROXY_READ_TIMEOUT: ${NGINX_PROXY_READ_TIMEOUT:-60s}
+
+      NGINX_PROXY_SEND_TIMEOUT: ${NGINX_PROXY_SEND_TIMEOUT:-60s}
+
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
+
+    networks:
+      proxy:
+        ipv4_address: ${PROXY_IP:-172.31.240.2}
+
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8080/healthz
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    stop_grace_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  certbot:
+    build:
+      context: .
+      dockerfile: docker/prod/certbot/Dockerfile
+
+    restart: unless-stopped
+
+    init: true
+
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL:?CERTBOT_EMAIL is required}
+
+      CERTBOT_STAGING: ${CERTBOT_STAGING:-0}
+
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+      - certbot_work:/var/lib/letsencrypt
+      - certbot_logs:/var/log/letsencrypt
+
+    networks:
+      - acme
+
+    depends_on:
+      nginx:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          test -s "/etc/letsencrypt/live/$$DOMAIN/fullchain.pem" &&
+          test -s "/etc/letsencrypt/live/$$DOMAIN/privkey.pem"
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+    stop_grace_period: 60s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  letsencrypt:
+    name: ${COMPOSE_PROJECT_NAME}_letsencrypt_${CERTBOT_STAGING:-0}
+
+  certbot_www:
+
+  certbot_work:
+    name: ${COMPOSE_PROJECT_NAME}_certbot_work_${CERTBOT_STAGING:-0}
+
+  certbot_logs:
+
+networks:
+  acme:
+    driver: bridge
